@@ -1,0 +1,222 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOWAFY SMART DATA</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#0b1020;color:#fff;
+ font-family:Arial,sans-serif;padding:20px;
+}
+.container{max-width:650px;margin:auto}
+header{text-align:center;padding:20px 0}
+.logo{font-size:29px;font-weight:bold;color:#d9ad55}
+.sub{color:#9ba5b8;font-size:12px;letter-spacing:2px}
+.card{
+ background:#151e32;border:1px solid #283550;
+ border-radius:17px;padding:18px;margin:15px 0;
+}
+h3{font-size:16px;margin:0 0 14px}
+label{display:block;color:#c4cde0;margin:13px 0 7px;font-size:13px}
+textarea,input{
+ width:100%;padding:13px;border-radius:10px;
+ border:1px solid #35435d;background:#0d1527;
+ color:white;font-size:15px;outline:none;
+}
+textarea{height:140px;resize:vertical}
+input:focus,textarea:focus{border-color:#d9ad55}
+button{
+ border:0;border-radius:10px;padding:14px;
+ font-size:15px;font-weight:bold;cursor:pointer;
+}
+.primary{background:#d9ad55;color:#101522;width:100%;margin-top:12px}
+.secondary{background:#263650;color:white;width:100%;margin-top:10px}
+.copy{background:#d9ad55;color:#111;width:100%;margin-top:14px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hint{font-size:12px;color:#9ba5b8;line-height:1.8}
+.status{color:#e4bd6c;font-size:13px;margin-top:10px;min-height:20px}
+.footer{text-align:center;color:#66748e;font-size:11px;padding:20px}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+ <div class="logo">MOWAFY</div>
+ <h2>SMART DATA</h2>
+ <div class="sub">LEAD ORGANIZER V1.0</div>
+</header>
+
+<div class="card">
+ <h3>01 — بيانات العميل</h3>
+ <label>الصق محادثة العميل هنا</label>
+ <textarea id="source" placeholder="الصق كلام العميل من ماسنجر هنا..."></textarea>
+ <button class="primary" onclick="analyze()">استخراج البيانات</button>
+ <p class="hint">
+ الأداة تبحث عن رقم الهاتف المصري، وتحاول تحديد الاسم والمهنة من النص.
+ راجع النتائج قبل النسخ.
+ </p>
+</div>
+
+<div class="card">
+ <h3>02 — مراجعة البيانات</h3>
+
+ <label>اسم العميل</label>
+ <input id="name" placeholder="اسم العميل">
+
+ <label>رقم الهاتف</label>
+ <input id="phone" inputmode="tel" placeholder="01xxxxxxxxx">
+
+ <label>المسمى الوظيفي</label>
+ <input id="job" placeholder="المهنة">
+
+ <button class="secondary" onclick="clearAll()">مسح البيانات</button>
+</div>
+
+<div class="card">
+ <h3>03 — الإرسال إلى Google Sheets</h3>
+ <p class="hint">
+ ترتيب الأعمدة: الاسم ← الرقم ← المهنة
+ </p>
+ <button class="copy" onclick="copyAll()">نسخ الثلاث بيانات</button>
+ <div class="row">
+  <button class="secondary" onclick="copyField('name')">نسخ الاسم</button>
+  <button class="secondary" onclick="copyField('phone')">نسخ الرقم</button>
+ </div>
+ <button class="secondary" onclick="copyField('job')">نسخ المهنة</button>
+ <div class="status" id="status"></div>
+</div>
+
+<div class="footer">MOWAFY SMART DATA © 2026</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function clean(s){
+ return s.replace(/[\u200e\u200f\u202a-\u202e]/g,"").trim();
+}
+
+function normalizePhone(s){
+ let n=s.replace(/[^\d+]/g,"");
+ if(n.startsWith("0020")) n="0"+n.slice(4);
+ else if(n.startsWith("+20")) n="0"+n.slice(3);
+ return n;
+}
+
+function getPhones(text){
+ const matches=text.match(/(?:\+?20|0020)?[\s\-()]*01[0125](?:[\s\-()]*\d){8}/g)||[];
+ return matches.map(normalizePhone).filter(n=>/^01[0125]\d{8}$/.test(n));
+}
+
+const jobWords=[
+ "مهندس","مهندسة","محاسب","محاسبة","طبيب","دكتور","دكتورة",
+ "صيدلي","صيدلانية","مدرس","مدرسة","معلم","معلمة",
+ "موظف","موظفة","مدير","مديرة","محامي","محامية",
+ "مندوب","مبيعات","سائق","فني","عامل","مصمم","مبرمج",
+ "تاجر","صاحب شركة","رجل أعمال","ربة منزل","طالب","طالبة",
+ "مسوق","تسويق","شيف","طباخ","مقاول","مزارع"
+];
+
+function findJob(lines,text){
+ // الأولوية لعبارات المسمى الوظيفي الصريحة
+ const explicit=/(?:المهنة|المسمى الوظيفي|الوظيفة|شغال|بشتغل|العمل)\s*[:：\-]?\s*([^\n،,]+)/i;
+ const match=text.match(explicit);
+ if(match && match[1]) return clean(match[1]);
+
+ for(const line of lines){
+  const l=line.replace(/^(?:المهنة|المسمى الوظيفي|الوظيفة)\s*[:：\-]?\s*/i,"").trim();
+  if(jobWords.some(w=>l.includes(w))) return l;
+ }
+ return "";
+}
+
+function findName(lines,text,phone,job){
+ const explicit=text.match(/(?:الاسم|اسمي|name)\s*[:：\-]?\s*([^\n،,]+)/i);
+ if(explicit && explicit[1]) return clean(explicit[1]);
+
+ for(const line of lines){
+  let l=line.trim();
+  if(!l || l===phone || l===job) continue;
+  if(/^\+?[\d\s\-()]+$/.test(l)) continue;
+  if(/(?:الرقم|الموبايل|التليفون|الهاتف|phone|mobile|المهنة|الوظيفة|المسمى الوظيفي)\s*[:：]/i.test(l)) continue;
+  if(jobWords.some(w=>l.includes(w))) continue;
+  if(/[a-zA-Z]/.test(l)) continue;
+
+  const words=l.split(/\s+/);
+  if(words.length>=2 && words.length<=5) return l;
+ }
+ return "";
+}
+
+function analyze(){
+ const text=clean($("source").value);
+ if(!text){
+  show("الصق بيانات العميل أولاً");
+  return;
+ }
+
+ const lines=text.split(/\n+/).map(clean).filter(Boolean);
+ const phones=getPhones(text);
+ const phone=phones[0]||"";
+ const job=findJob(lines,text);
+ const name=findName(lines,text,phone,job);
+
+ $("name").value=name;
+ $("phone").value=phone;
+ $("job").value=job;
+
+ let msg="تم تحليل النص. راجع البيانات قبل النسخ.";
+ if(phones.length>1) msg+=" تم العثور على أكثر من رقم؛ اختر الرقم الصحيح.";
+ if(!name || !phone || !job) msg+=" بعض الخانات تحتاج إدخالاً يدوياً.";
+ show(msg);
+}
+
+function show(message){
+ $("status").textContent=message;
+}
+
+async function copyText(text){
+ try{
+  await navigator.clipboard.writeText(text);
+  show("تم النسخ بنجاح ✓");
+ }catch(e){
+  const t=document.createElement("textarea");
+  t.value=text;
+  document.body.appendChild(t);
+  t.select();
+  const ok=document.execCommand("copy");
+  t.remove();
+  show(ok?"تم النسخ بنجاح ✓":"تعذر النسخ، حاول مرة أخرى");
+ }
+}
+
+function copyAll(){
+ const values=[$("name").value.trim(),$("phone").value.trim(),$("job").value.trim()];
+ if(values.some(v=>!v)){
+  show("أكمل الخانات الثلاثة أولاً");
+  return;
+ }
+ // فواصل Tab تجعل كل معلومة في عمود مستقل
+ copyText(values.join("\t"));
+}
+
+function copyField(id){
+ const value=$(id).value.trim();
+ if(!value){show("الخانة فارغة");return}
+ copyText(value);
+}
+
+function clearAll(){
+ $("source").value="";
+ $("name").value="";
+ $("phone").value="";
+ $("job").value="";
+ show("تم مسح البيانات");
+}
+</script>
+</body>
+</html>
